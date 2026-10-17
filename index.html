@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>今天吃什麼？選擇困難救星（Food Picker）</title>
+<style>
+  :root {
+    --cream: #fffaf0;
+    --cream-2: #fff3df;
+    --orange: #ffb877;
+    --orange-soft: #ffe2c6;
+    --orange-deep: #f08a3c;
+    --green: #bfe8c8;
+    --green-soft: #e6f6e9;
+    --green-deep: #4f9d69;
+    --text: #4a3b2f;
+    --muted: #8a7a6b;
+    --shadow: 0 6px 18px rgba(214, 150, 90, 0.18);
+    --radius: 20px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+    background: linear-gradient(180deg, var(--cream) 0%, var(--cream-2) 100%);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+  .container { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { text-align: center; padding: 16px 0 8px; }
+  header h1 { margin: 0; font-size: clamp(1.6rem, 5vw, 2.3rem); }
+  header p { margin: 6px 0 0; color: var(--muted); }
+
+  nav {
+    display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
+    margin: 18px 0 22px;
+  }
+  nav button {
+    border: 2px solid transparent; background: #fff; color: var(--text);
+    padding: 10px 16px; border-radius: 999px; font-size: 1rem; cursor: pointer;
+    box-shadow: var(--shadow); font-family: inherit; transition: all .15s;
+  }
+  nav button:hover { background: var(--orange-soft); }
+  nav button.active {
+    background: var(--orange); border-color: var(--orange-deep);
+    font-weight: 700; color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.12);
+  }
+  nav .badge {
+    display: inline-block; min-width: 22px; padding: 0 6px; margin-left: 4px;
+    border-radius: 999px; background: rgba(255,255,255,.85); color: var(--orange-deep);
+    font-size: .8rem; font-weight: 700;
+  }
+
+  .card {
+    background: #fff; border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 20px; margin-bottom: 20px;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 1.2rem; }
+
+  .filters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .field label { display: block; font-size: .9rem; color: var(--muted); margin-bottom: 4px; }
+  select, input[type="search"] {
+    width: 100%; padding: 10px 12px; font-size: 1rem; font-family: inherit;
+    border: 2px solid var(--orange-soft); border-radius: 14px; background: var(--cream);
+    color: var(--text);
+  }
+  select:focus, input[type="search"]:focus { outline: none; border-color: var(--orange); }
+
+  .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
+  .hint { color: var(--muted); font-size: .9rem; }
+  .btn {
+    border: none; border-radius: 999px; cursor: pointer; font-family: inherit;
+    padding: 10px 18px; font-size: 1rem; transition: transform .1s, filter .15s;
+  }
+  .btn:hover { filter: brightness(.97); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .6; cursor: not-allowed; }
+  .btn-ghost { background: var(--green-soft); color: var(--green-deep); }
+  .btn-danger { background: #ffe5e0; color: #c4533f; }
+  .btn-main {
+    background: linear-gradient(135deg, #ffb877, #ff9a55); color: #fff;
+    font-size: 1.3rem; font-weight: 800; padding: 14px 40px;
+    box-shadow: 0 8px 20px rgba(240, 138, 60, .4);
+  }
+
+  .pick-zone { text-align: center; }
+  .result {
+    margin-top: 20px; padding: 24px 16px; border-radius: var(--radius);
+    background: var(--green-soft); border: 2px dashed var(--green);
+    min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  }
+  .result .big-emoji { font-size: 4.5rem; line-height: 1.1; }
+  .result.spinning .big-emoji { animation: shake .25s infinite; }
+  .result.reveal { animation: pop .45s ease; }
+  .result h3 { margin: 4px 0 0; font-size: 1.6rem; }
+  .result p { margin: 4px 0; color: var(--muted); max-width: 440px; }
+  .tags { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .tag {
+    background: var(--orange-soft); color: var(--orange-deep); padding: 2px 12px;
+    border-radius: 999px; font-size: .9rem; font-weight: 600;
+  }
+  .tag.green { background: #fff; color: var(--green-deep); border: 1px solid var(--green); }
+  @keyframes pop { 0% { transform: scale(.8); opacity: .3; } 70% { transform: scale(1.04); } 100% { transform: scale(1); opacity: 1; } }
+  @keyframes shake { 0%,100% { transform: rotate(-8deg) scale(1.05); } 50% { transform: rotate(8deg) scale(.95); } }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  .meal {
+    background: #fff; border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 16px; display: flex; flex-direction: column; gap: 6px; position: relative;
+    border: 2px solid transparent;
+  }
+  .meal:hover { border-color: var(--orange-soft); }
+  .meal .emoji { font-size: 2.6rem; }
+  .meal h4 { margin: 0; font-size: 1.1rem; }
+  .meal .price { color: var(--orange-deep); font-weight: 700; }
+  .meal .desc { color: var(--muted); font-size: .88rem; flex: 1; }
+  .fav-btn {
+    border: 2px solid var(--orange-soft); background: #fff; border-radius: 999px;
+    padding: 6px 12px; cursor: pointer; font-family: inherit; font-size: .9rem; color: var(--text);
+    transition: all .15s;
+  }
+  .fav-btn:hover { background: var(--orange-soft); }
+  .fav-btn.on { background: #ffe0e6; border-color: #ff9fb3; color: #c9304f; font-weight: 700; }
+
+  .empty { text-align: center; padding: 32px 12px; color: var(--muted); }
+  .empty .emoji { font-size: 3rem; }
+
+  .history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .history-list li {
+    display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+    background: var(--cream); border-radius: 14px;
+  }
+  .history-list .emoji { font-size: 1.9rem; }
+  .history-list .info { flex: 1; min-width: 0; }
+  .history-list .time { color: var(--muted); font-size: .85rem; }
+
+  .toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px; }
+  .toolbar .search { flex: 1; min-width: 200px; }
+  .count { color: var(--muted); font-size: .9rem; }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; margin-top: 24px; }
+
+  @media (max-width: 640px) {
+    .filters { grid-template-columns: 1fr; }
+    .btn-main { width: 100%; }
+    nav button { flex: 1 1 45%; padding: 10px 8px; font-size: .95rem; }
+    .grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .meal { padding: 12px; }
+  }
+  @media (max-width: 380px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>🍽️ 今天吃什麼？選擇困難救星</h1>
+    <p>設定預算、類型與時段，讓我幫你從餐點清單中隨機決定！</p>
+  </header>
+  <nav id="nav" aria-label="主要導覽"></nav>
+  <main id="view"></main>
+  <footer>餐點、價格與介紹皆為示範資料，並非真實店家的即時資訊。</footer>
+</div>
+
+<script>
+/* =========================================================
+ * 1. 資料層：內建餐點（唯一資料來源）
+ * ========================================================= */
+const CATEGORIES = ['中式', '日式', '韓式', '西式', '速食', '飲料', '小吃', '甜點'];
+const MEAL_TIMES = ['早餐', '午餐', '晚餐', '宵夜'];
+const BUDGETS = [
+  { value: 'all', label: '不限' },
+  { value: 50, label: '50 元以下' },
+  { value: 100, label: '100 元以下' },
+  { value: 150, label: '150 元以下' },
+  { value: 200, label: '200 元以下' },
+];
+
+const MEALS = [
+  { id: 'm01', name: '蛋餅', category: '中式', mealTimes: ['早餐'], price: 35, description: '薄皮煎得微酥，包入滑嫩蛋香。', emoji: '🥞' },
+  { id: 'm02', name: '燒餅油條', category: '中式', mealTimes: ['早餐'], price: 50, description: '酥脆燒餅夾油條，經典台式早餐。', emoji: '🥖' },
+  { id: 'm03', name: '滷肉飯', category: '中式', mealTimes: ['午餐', '晚餐', '宵夜'], price: 45, description: '香濃滷汁淋在白飯上，簡單又滿足。', emoji: '🍚' },
+  { id: 'm04', name: '紅燒牛肉麵', category: '中式', mealTimes: ['午餐', '晚餐'], price: 180, description: '湯頭濃郁，牛肉軟嫩，麵條 Q 彈。', emoji: '🍜' },
+  { id: 'm05', name: '雞腿便當', category: '中式', mealTimes: ['午餐', '晚餐'], price: 110, description: '主菜加三樣配菜，營養均衡的便當。', emoji: '🍱' },
+  { id: 'm06', name: '鍋貼水餃', category: '中式', mealTimes: ['午餐', '晚餐', '宵夜'], price: 80, description: '皮薄餡多，煎的、煮的都好吃。', emoji: '🥟' },
+  { id: 'm07', name: '鮭魚握壽司', category: '日式', mealTimes: ['午餐', '晚餐'], price: 150, description: '鮮甜鮭魚搭配醋飯，清爽不油膩。', emoji: '🍣' },
+  { id: 'm08', name: '豚骨拉麵', category: '日式', mealTimes: ['午餐', '晚餐', '宵夜'], price: 190, description: '濃白豚骨湯底，搭配叉燒與溏心蛋。', emoji: '🍜' },
+  { id: 'm09', name: '親子丼', category: '日式', mealTimes: ['午餐', '晚餐'], price: 130, description: '雞肉與半熟蛋覆蓋在熱飯上，溫暖療癒。', emoji: '🍳' },
+  { id: 'm10', name: '日式飯糰', category: '日式', mealTimes: ['早餐', '宵夜'], price: 35, description: '海苔包著軟 Q 米飯，方便又輕巧。', emoji: '🍙' },
+  { id: 'm11', name: '石鍋拌飯', category: '韓式', mealTimes: ['午餐', '晚餐'], price: 160, description: '熱石鍋拌入蔬菜與辣醬，鍋巴香脆。', emoji: '🥘' },
+  { id: 'm12', name: '韓式炸雞', category: '韓式', mealTimes: ['晚餐', '宵夜'], price: 200, description: '外皮酥脆，裹上甜辣醬，超適合配飲料。', emoji: '🍗' },
+  { id: 'm13', name: '泡菜豆腐鍋', category: '韓式', mealTimes: ['晚餐'], price: 180, description: '酸辣開胃的熱湯鍋，冷天特別暖。', emoji: '🍲' },
+  { id: 'm14', name: '海苔飯捲', category: '韓式', mealTimes: ['早餐', '午餐'], price: 60, description: '米飯與蔬菜、蛋絲捲成一圈，輕食首選。', emoji: '🌯' },
+  { id: 'm15', name: '總匯三明治', category: '西式', mealTimes: ['早餐', '午餐'], price: 90, description: '烤吐司夾蛋、火腿與生菜，清爽有飽足感。', emoji: '🥪' },
+  { id: 'm16', name: '奶油培根義大利麵', category: '西式', mealTimes: ['午餐', '晚餐'], price: 170, description: '濃郁奶油醬汁包裹培根與麵條。', emoji: '🍝' },
+  { id: 'm17', name: '香煎牛排', category: '西式', mealTimes: ['晚餐'], price: 200, description: '外焦內嫩，搭配黑胡椒醬與配菜。', emoji: '🥩' },
+  { id: 'm18', name: '瑪格麗特披薩', category: '西式', mealTimes: ['午餐', '晚餐', '宵夜'], price: 190, description: '番茄、起司與羅勒的經典組合。', emoji: '🍕' },
+  { id: 'm19', name: '起司牛肉堡', category: '速食', mealTimes: ['午餐', '晚餐'], price: 99, description: '厚實肉排配融化起司，一口大滿足。', emoji: '🍔' },
+  { id: 'm20', name: '黃金薯條', category: '速食', mealTimes: ['午餐', '宵夜'], price: 45, description: '外酥內軟，撒上一點鹽就很好吃。', emoji: '🍟' },
+  { id: 'm21', name: '脆皮炸雞腿', category: '速食', mealTimes: ['午餐', '晚餐', '宵夜'], price: 75, description: '金黃酥脆的外皮包著多汁雞肉。', emoji: '🍗' },
+  { id: 'm22', name: '熱拿鐵咖啡', category: '飲料', mealTimes: ['早餐', '午餐'], price: 60, description: '濃縮咖啡加綿密牛奶，開啟一天的好心情。', emoji: '☕' },
+  { id: 'm23', name: '珍珠奶茶', category: '飲料', mealTimes: ['午餐', '晚餐', '宵夜'], price: 60, description: '茶香奶香加上 Q 彈珍珠，台灣經典飲品。', emoji: '🧋' },
+  { id: 'm24', name: '無糖綠茶', category: '飲料', mealTimes: ['早餐', '午餐', '晚餐', '宵夜'], price: 25, description: '清爽解膩，任何時段都適合。', emoji: '🍵' },
+  { id: 'm25', name: '鹽酥雞', category: '小吃', mealTimes: ['晚餐', '宵夜'], price: 80, description: '酥脆雞塊與蔬菜，灑上胡椒粉香氣十足。', emoji: '🍤' },
+  { id: 'm26', name: '蚵仔煎', category: '小吃', mealTimes: ['晚餐', '宵夜'], price: 70, description: '鮮蚵與蛋、青菜一起煎，淋上甜辣醬。', emoji: '🦪' },
+  { id: 'm27', name: '蘿蔔糕', category: '小吃', mealTimes: ['早餐'], price: 35, description: '外皮微酥、內裡鬆軟，搭配醬油膏。', emoji: '🍘' },
+  { id: 'm28', name: '地瓜球', category: '小吃', mealTimes: ['宵夜'], price: 50, description: '外酥內 Q 的甜點小吃，熱熱吃最好。', emoji: '🍠' },
+  { id: 'm29', name: '手工豆花', category: '小吃', mealTimes: ['午餐', '宵夜'], price: 45, description: '滑嫩豆花配上花生或粉圓，清甜消暑。', emoji: '🍮' },
+  { id: 'm30', name: '茶葉蛋', category: '小吃', mealTimes: ['早餐'], price: 15, description: '香料慢滷入味，便宜又有飽足感。', emoji: '🥚' },
+  { id: 'm31', name: '鮪魚蛋餅', category: '中式', mealTimes: ['早餐'], price: 55, description: '鮪魚搭配滑嫩雞蛋，口感豐富的早餐選擇。', emoji: '🥞' },
+  { id: 'm32', name: '飯糰', category: '中式', mealTimes: ['早餐'], price: 45, description: '糯米包入肉鬆、菜脯與油條，傳統早餐好滋味。', emoji: '🍙' },
+  { id: 'm33', name: '小籠包', category: '中式', mealTimes: ['早餐', '午餐'], price: 90, description: '薄皮包著鮮美肉餡與飽滿湯汁。', emoji: '🥟' },
+  { id: 'm34', name: '蘿蔔糕加蛋', category: '中式', mealTimes: ['早餐'], price: 50, description: '煎至金黃的蘿蔔糕搭配香嫩荷包蛋。', emoji: '🍳' },
+  { id: 'm35', name: '肉包', category: '中式', mealTimes: ['早餐', '宵夜'], price: 30, description: '鬆軟麵皮包裹鹹香肉餡，方便又有飽足感。', emoji: '🥯' },
+  { id: 'm36', name: '鍋燒意麵', category: '中式', mealTimes: ['午餐', '晚餐'], price: 100, description: '熱騰騰的湯頭搭配意麵、蛋與多樣配料。', emoji: '🍜' },
+  { id: 'm37', name: '排骨便當', category: '中式', mealTimes: ['午餐', '晚餐'], price: 100, description: '香酥排骨配上白飯與家常配菜。', emoji: '🍱' },
+  { id: 'm38', name: '控肉飯', category: '中式', mealTimes: ['午餐', '晚餐', '宵夜'], price: 90, description: '肥瘦相間的滷控肉搭配白飯，鹹香下飯。', emoji: '🍚' },
+  { id: 'm39', name: '乾拌麵', category: '中式', mealTimes: ['午餐', '晚餐', '宵夜'], price: 60, description: '簡單醬汁拌上彈牙麵條，快速又滿足。', emoji: '🍜' },
+  { id: 'm40', name: '酸辣湯餃', category: '中式', mealTimes: ['午餐', '晚餐'], price: 95, description: '酸香微辣的湯底搭配飽滿水餃。', emoji: '🥟' },
+  { id: 'm41', name: '親子飯糰', category: '日式', mealTimes: ['早餐', '午餐'], price: 50, description: '日式風味飯糰包入雞肉或鮪魚，簡單方便。', emoji: '🍙' },
+  { id: 'm42', name: '日式咖哩飯', category: '日式', mealTimes: ['午餐', '晚餐'], price: 130, description: '濃郁咖哩醬汁淋上白飯，搭配馬鈴薯與紅蘿蔔。', emoji: '🍛' },
+  { id: 'm43', name: '炸豬排飯', category: '日式', mealTimes: ['午餐', '晚餐'], price: 150, description: '酥脆豬排搭配白飯與清爽高麗菜絲。', emoji: '🍱' },
+  { id: 'm44', name: '味噌湯', category: '日式', mealTimes: ['早餐', '午餐', '晚餐'], price: 35, description: '以味噌調味的溫熱湯品，清爽順口。', emoji: '🍲' },
+  { id: 'm45', name: '章魚燒', category: '日式', mealTimes: ['午餐', '晚餐', '宵夜'], price: 70, description: '外層微酥、內餡柔軟，搭配醬汁與柴魚片。', emoji: '🍡' },
+  { id: 'm46', name: '日式炒烏龍', category: '日式', mealTimes: ['午餐', '晚餐'], price: 120, description: '粗烏龍麵搭配蔬菜與肉片大火拌炒。', emoji: '🍜' },
+  { id: 'm47', name: '親子雞肉串', category: '日式', mealTimes: ['晚餐', '宵夜'], price: 65, description: '雞肉串刷上鹹甜醬汁，烤出迷人香氣。', emoji: '🍢' },
+  { id: 'm48', name: '日式玉子燒', category: '日式', mealTimes: ['早餐', '午餐'], price: 55, description: '層層捲起的柔嫩蛋卷，帶有淡淡甜味。', emoji: '🍳' },
+  { id: 'm49', name: '韓式泡麵', category: '韓式', mealTimes: ['午餐', '晚餐', '宵夜'], price: 75, description: '熱辣湯頭配上彈牙麵條，簡單又過癮。', emoji: '🍜' },
+  { id: 'm50', name: '韓式煎餅', category: '韓式', mealTimes: ['午餐', '晚餐'], price: 100, description: '麵糊加入蔬菜煎至金黃，外酥內軟。', emoji: '🥞' },
+  { id: 'm51', name: '韓式烤肉飯', category: '韓式', mealTimes: ['午餐', '晚餐'], price: 150, description: '醬香烤肉搭配白飯與清爽小菜。', emoji: '🍱' },
+  { id: 'm52', name: '韓式辣炒年糕', category: '韓式', mealTimes: ['午餐', '晚餐', '宵夜'], price: 90, description: 'Q 彈年糕裹上甜辣醬汁，口味濃郁。', emoji: '🍲' },
+  { id: 'm53', name: '韓式炸醬麵', category: '韓式', mealTimes: ['午餐', '晚餐'], price: 130, description: '濃厚黑豆醬拌入麵條，鹹甜順口。', emoji: '🍜' },
+  { id: 'm54', name: '韓式海鮮湯', category: '韓式', mealTimes: ['午餐', '晚餐'], price: 160, description: '鮮美海鮮搭配微辣湯頭，暖胃又開胃。', emoji: '🍲' },
+  { id: 'm55', name: '培根蛋吐司', category: '西式', mealTimes: ['早餐'], price: 65, description: '香煎培根與荷包蛋夾入吐司，經典又方便。', emoji: '🥪' },
+  { id: 'm56', name: '火腿起司可頌', category: '西式', mealTimes: ['早餐', '午餐'], price: 85, description: '酥香可頌夾入火腿與起司，層次豐富。', emoji: '🥐' },
+  { id: 'm57', name: '雞肉沙拉', category: '西式', mealTimes: ['午餐', '晚餐'], price: 120, description: '嫩雞肉搭配新鮮生菜，清爽無負擔。', emoji: '🥗' },
+  { id: 'm58', name: '番茄肉醬義大利麵', category: '西式', mealTimes: ['午餐', '晚餐'], price: 150, description: '酸甜番茄肉醬搭配彈牙義大利麵。', emoji: '🍝' },
+  { id: 'm59', name: '焗烤千層麵', category: '西式', mealTimes: ['午餐', '晚餐'], price: 180, description: '層層麵皮搭配肉醬與起司焗烤。', emoji: '🧀' },
+  { id: 'm60', name: '熱狗堡', category: '西式', mealTimes: ['早餐', '午餐'], price: 75, description: '香煎熱狗搭配柔軟麵包與醬料。', emoji: '🌭' },
+  { id: 'm61', name: '美式鬆餅', category: '西式', mealTimes: ['早餐', '午餐'], price: 100, description: '鬆軟厚實的鬆餅搭配蜂蜜或奶油。', emoji: '🥞' },
+  { id: 'm62', name: '起司焗烤飯', category: '西式', mealTimes: ['午餐', '晚餐'], price: 160, description: '濃郁起司覆蓋米飯與配料，熱騰騰上桌。', emoji: '🧀' },
+  { id: 'm63', name: '雙層牛肉堡', category: '速食', mealTimes: ['午餐', '晚餐'], price: 150, description: '兩層肉排搭配起司與生菜，份量十足。', emoji: '🍔' },
+  { id: 'm64', name: '雞塊', category: '速食', mealTimes: ['午餐', '晚餐', '宵夜'], price: 55, description: '金黃酥脆的小份雞塊，適合當點心。', emoji: '🍗' },
+  { id: 'm65', name: '洋蔥圈', category: '速食', mealTimes: ['午餐', '晚餐', '宵夜'], price: 50, description: '洋蔥裹上麵衣炸至金黃，香酥可口。', emoji: '🧅' },
+  { id: 'm66', name: '炸魚排堡', category: '速食', mealTimes: ['午餐', '晚餐'], price: 95, description: '酥炸魚排搭配生菜與塔塔醬。', emoji: '🍔' },
+  { id: 'm67', name: '雞肉捲', category: '速食', mealTimes: ['午餐', '晚餐'], price: 85, description: '餅皮包裹雞肉、生菜與醬料，方便拿取。', emoji: '🌯' },
+  { id: 'm68', name: '百香果綠茶', category: '飲料', mealTimes: ['午餐', '晚餐', '宵夜'], price: 55, description: '酸甜百香果搭配清香綠茶，清爽解渴。', emoji: '🥤' },
+  { id: 'm69', name: '檸檬紅茶', category: '飲料', mealTimes: ['早餐', '午餐', '晚餐'], price: 45, description: '紅茶融合檸檬酸香，喝起來清新順口。', emoji: '🍋' },
+  { id: 'm70', name: '冬瓜茶', category: '飲料', mealTimes: ['午餐', '晚餐', '宵夜'], price: 30, description: '帶有冬瓜香氣的傳統清涼飲品。', emoji: '🥤' },
+  { id: 'm71', name: '可可牛奶', category: '飲料', mealTimes: ['早餐', '午餐'], price: 50, description: '香濃可可融合牛奶，甜甜的療癒飲品。', emoji: '🥛' },
+  { id: 'm72', name: '水果茶', category: '飲料', mealTimes: ['午餐', '晚餐'], price: 65, description: '茶飲搭配多種水果香氣，酸甜清爽。', emoji: '🍹' },
+  { id: 'm73', name: '豆漿', category: '飲料', mealTimes: ['早餐'], price: 25, description: '香醇豆香的傳統飲品，可選擇無糖或微糖。', emoji: '🥛' },
+  { id: 'm74', name: '鮮奶茶', category: '飲料', mealTimes: ['早餐', '午餐', '晚餐'], price: 55, description: '紅茶融合鮮奶，茶香與奶香平衡。', emoji: '🧋' },
+  { id: 'm75', name: '氣泡檸檬飲', category: '飲料', mealTimes: ['午餐', '晚餐'], price: 60, description: '氣泡口感搭配檸檬酸香，清涼又醒神。', emoji: '🍋' },
+  { id: 'm76', name: '大腸包小腸', category: '小吃', mealTimes: ['午餐', '晚餐', '宵夜'], price: 65, description: '糯米腸夾著香腸，搭配蒜片更有風味。', emoji: '🌭' },
+  { id: 'm77', name: '蚵嗲', category: '小吃', mealTimes: ['午餐', '晚餐'], price: 45, description: '外層炸得酥脆，裡面包著鮮蚵與蔬菜。', emoji: '🦪' },
+  { id: 'm78', name: '臭豆腐', category: '小吃', mealTimes: ['晚餐', '宵夜'], price: 70, description: '外酥內嫩的豆腐搭配泡菜，風味鮮明。', emoji: '🧈' },
+  { id: 'm79', name: '雞蛋糕', category: '小吃', mealTimes: ['午餐', '晚餐', '宵夜'], price: 40, description: '外層微酥、內裡柔軟，帶著蛋香與奶香。', emoji: '🧇' },
+  { id: 'm80', name: '車輪餅', category: '小吃', mealTimes: ['午餐', '晚餐'], price: 25, description: '餅皮香軟，可選紅豆、奶油或芋頭內餡。', emoji: '🥮' },
+  { id: 'm81', name: '蔥油餅', category: '小吃', mealTimes: ['早餐', '午餐', '宵夜'], price: 40, description: '層層麵皮煎得酥香，散發濃郁蔥香。', emoji: '🫓' },
+  { id: 'm82', name: '雞肉串燒', category: '小吃', mealTimes: ['晚餐', '宵夜'], price: 50, description: '雞肉串烤至表面微焦，再刷上鹹甜醬汁。', emoji: '🍢' },
+  { id: 'm83', name: '烤玉米', category: '小吃', mealTimes: ['晚餐', '宵夜'], price: 65, description: '玉米刷上醬料慢烤，香甜中帶著焦香。', emoji: '🌽' },
+  { id: 'm84', name: '地瓜薯條', category: '小吃', mealTimes: ['午餐', '晚餐', '宵夜'], price: 55, description: '地瓜切條炸至外酥內軟，甜香可口。', emoji: '🍠' },
+  { id: 'm85', name: '滷味拼盤', category: '小吃', mealTimes: ['晚餐', '宵夜'], price: 90, description: '豆干、海帶、蔬菜與麵食自由搭配。', emoji: '🥢' },
+  { id: 'm86', name: '麻辣鍋', category: '火鍋', mealTimes: ['午餐', '晚餐', '宵夜'], price: 220, description: '麻香與辣味交織，搭配肉片與多種配料。', emoji: '🍲' },
+  { id: 'm87', name: '昆布鍋', category: '火鍋', mealTimes: ['午餐', '晚餐'], price: 180, description: '以昆布熬煮清甜湯底，適合喜歡清爽口味的人。', emoji: '🍲' },
+  { id: 'm88', name: '酸菜白肉鍋', category: '火鍋', mealTimes: ['午餐', '晚餐'], price: 230, description: '酸香白菜搭配豬肉片，湯頭開胃又暖身。', emoji: '🥘' },
+  { id: 'm89', name: '個人小火鍋', category: '火鍋', mealTimes: ['午餐', '晚餐'], price: 160, description: '一人一鍋，搭配蔬菜、肉片與主食。', emoji: '🍲' },
+  { id: 'm90', name: '番茄牛肉鍋', category: '火鍋', mealTimes: ['午餐', '晚餐'], price: 210, description: '番茄湯底酸甜濃郁，搭配牛肉與蔬菜。', emoji: '🍅' },
+  { id: 'm91', name: '珍珠鬆餅', category: '甜點', mealTimes: ['早餐', '午餐'], price: 90, description: '鬆軟鬆餅搭配珍珠與奶油，甜點控的最愛。', emoji: '🧇' },
+  { id: 'm92', name: '提拉米蘇', category: '甜點', mealTimes: ['午餐', '晚餐'], price: 85, description: '咖啡香與柔滑奶霜交疊，口感細緻。', emoji: '🍰' },
+  { id: 'm93', name: '巧克力布朗尼', category: '甜點', mealTimes: ['午餐', '晚餐', '宵夜'], price: 65, description: '濃厚巧克力風味，口感扎實又濕潤。', emoji: '🍫' },
+  { id: 'm94', name: '冰淇淋', category: '甜點', mealTimes: ['午餐', '晚餐'], price: 50, description: '冰涼滑順的甜點，可依喜好選擇口味。', emoji: '🍨' },
+  { id: 'm95', name: '可麗餅', category: '甜點', mealTimes: ['午餐', '晚餐'], price: 75, description: '薄餅包入水果、鮮奶油或巧克力醬。', emoji: '🥞' },
+  { id: 'm96', name: '芋圓仙草', category: '甜點', mealTimes: ['午餐', '晚餐', '宵夜'], price: 60, description: '滑嫩仙草搭配 Q 彈芋圓，清涼又有口感。', emoji: '🍮' },
+  { id: 'm97', name: '可麗露', category: '甜點', mealTimes: ['早餐', '午餐'], price: 55, description: '外殼焦香微脆，內裡濕潤柔軟。', emoji: '🧁' },
+  { id: 'm98', name: '紅豆湯', category: '甜點', mealTimes: ['晚餐', '宵夜'], price: 50, description: '紅豆熬煮至綿密，甜暖順口。', emoji: '🍵' },
+  { id: 'm99', name: '豆花加粉圓', category: '甜點', mealTimes: ['午餐', '晚餐', '宵夜'], price: 55, description: '嫩豆花搭配粉圓與糖水，清甜滑順。', emoji: '🍮' },
+  { id: 'm100', name: '檸檬塔', category: '甜點', mealTimes: ['午餐', '晚餐'], price: 80, description: '酥脆塔皮包裹酸甜檸檬餡，清新不膩。', emoji: '🥧' },
+];
+
+/* =========================================================
+ * 2. 邏輯層：篩選與抽選
+ * ========================================================= */
+function filterMeals(meals, filters) {
+  const limit = filters.budget === 'all' ? Infinity : Number(filters.budget);
+  return meals.filter(m =>
+    Number(m.price) <= limit &&                                                  // 數字比較
+    (filters.category === 'all' || m.category === filters.category) &&
+    (filters.time === 'all' || m.mealTimes.includes(filters.time))
+  );
+}
+
+function searchMeals(meals, keyword) {
+  const k = keyword.trim().toLowerCase();
+  return k ? meals.filter(m => m.name.toLowerCase().includes(k)) : meals;
+}
+
+function pickRandom(candidates, lastId) {
+  if (candidates.length === 0) return null;
+  let pool = candidates;
+  if (candidates.length > 1 && lastId) {
+    const others = candidates.filter(m => m.id !== lastId);
+    if (others.length) pool = others;              // 多筆候選時避免連續重複
+  }
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/* =========================================================
+ * 3. 儲存層：localStorage（含錯誤處理）
+ * ========================================================= */
+const KEY_FAV = 'foodPicker.favorites.v1';
+const KEY_HIS = 'foodPicker.history.v1';
+const mealById = id => MEALS.find(m => m.id === id);
+
+function loadJSON(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function saveJSON(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 儲存失敗時仍可繼續使用 */ }
+}
+function loadFavorites() {
+  const data = loadJSON(KEY_FAV);
+  if (!Array.isArray(data)) return [];
+  return [...new Set(data.filter(id => typeof id === 'string' && mealById(id)))];
+}
+function loadHistory() {
+  const data = loadJSON(KEY_HIS);
+  if (!Array.isArray(data)) return [];
+  return data
+    .filter(h => h && typeof h.mealId === 'string' && mealById(h.mealId) && Number.isFinite(h.time))
+    .slice(0, 10);
+}
+
+/* =========================================================
+ * 4. 介面層
+ * ========================================================= */
+const state = {
+  tab: 'home',
+  filters: { budget: 'all', category: 'all', time: 'all' },
+  currentId: null,
+  lastId: null,
+  spinning: false,
+  search: '',
+  favorites: loadFavorites(),
+  history: loadHistory(),
+};
+
+const TABS = [
+  { id: 'home', label: '🎲 隨機抽選' },
+  { id: 'all', label: '📖 全部餐點' },
+  { id: 'fav', label: '❤️ 我的收藏' },
+  { id: 'history', label: '🕒 抽選紀錄' },
+];
+
+const $ = sel => document.querySelector(sel);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const isFav = id => state.favorites.includes(id);
+const fmtTime = ts => new Date(ts).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+
+function favButton(id) {
+  const on = isFav(id);
+  return `<button class="fav-btn ${on ? 'on' : ''}" data-action="toggle-fav" data-id="${id}" aria-pressed="${on}">${on ? '❤️ 已收藏' : '🤍 收藏'}</button>`;
+}
+
+function mealCard(m) {
+  return `
+    <article class="meal">
+      <div class="emoji">${m.emoji}</div>
+      <h4>${esc(m.name)}</h4>
+      <div class="tags"><span class="tag">${esc(m.category)}</span></div>
+      <div class="price">約 NT$ ${m.price}</div>
+      <div class="desc">${esc(m.description)}</div>
+      ${favButton(m.id)}
+    </article>`;
+}
+
+function options(list, selected) {
+  return list.map(o => `<option value="${esc(o.value)}" ${String(o.value) === String(selected) ? 'selected' : ''}>${esc(o.label)}</option>`).join('');
+}
+
+function renderNav() {
+  $('#nav').innerHTML = TABS.map(t => {
+    const badge = t.id === 'fav' ? `<span class="badge">${state.favorites.length}</span>`
+                : t.id === 'history' ? `<span class="badge">${state.history.length}</span>` : '';
+    return `<button data-action="tab" data-tab="${t.id}" class="${state.tab === t.id ? 'active' : ''}" ${state.tab === t.id ? 'aria-current="page"' : ''}>${t.label}${badge}</button>`;
+  }).join('');
+}
+
+function resultHTML() {
+  const m = state.currentId && mealById(state.currentId);
+  if (state.spinning) return '';
+  if (!m) {
+    const n = filterMeals(MEALS, state.filters).length;
+    if (n === 0) {
+      return `<div class="big-emoji">🥲</div><h3>找不到符合條件的餐點</h3>
+        <p>目前的條件太嚴格了，試著放寬預算、類型或時段吧！</p>
+        <button class="btn btn-ghost" data-action="clear-filters">清除篩選條件</button>`;
+    }
+    return `<div class="big-emoji">🤔</div><h3>還沒抽選</h3><p>按下「幫我決定！」看看今天吃什麼。</p>`;
+  }
+  return `
+    <div class="big-emoji">${m.emoji}</div>
+    <h3>${esc(m.name)}</h3>
+    <div class="tags"><span class="tag">${esc(m.category)}</span><span class="tag green">約 NT$ ${m.price}</span></div>
+    <p>${esc(m.description)}</p>
+    ${favButton(m.id)}`;
+}
+
+function renderResult(extraClass = '') {
+  const box = $('#result');
+  if (!box) return;
+  box.className = 'result ' + extraClass;
+  box.innerHTML = resultHTML();
+}
+
+function viewHome() {
+  const n = filterMeals(MEALS, state.filters).length;
+  return `
+    <section class="card">
+      <h2>🔍 篩選條件</h2>
+      <div class="filters">
+        <div class="field"><label for="f-budget">預算</label>
+          <select id="f-budget" data-filter="budget">${options(BUDGETS, state.filters.budget)}</select></div>
+        <div class="field"><label for="f-cat">餐點類型</label>
+          <select id="f-cat" data-filter="category">${options([{ value: 'all', label: '不限' }, ...CATEGORIES.map(c => ({ value: c, label: c }))], state.filters.category)}</select></div>
+        <div class="field"><label for="f-time">用餐時段</label>
+          <select id="f-time" data-filter="time">${options([{ value: 'all', label: '不限' }, ...MEAL_TIMES.map(c => ({ value: c, label: c }))], state.filters.time)}</select></div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-ghost" data-action="clear-filters">清除篩選條件</button>
+        <span class="hint" id="cand-count">符合條件的餐點：${n} 道</span>
+      </div>
+    </section>
+    <section class="card pick-zone">
+      <button class="btn btn-main" id="pick-btn" data-action="pick" ${state.spinning ? 'disabled' : ''}>幫我決定！</button>
+      <div id="result" class="result"></div>
+    </section>`;
+}
+
+function viewAll() {
+  return `
+    <section class="card">
+      <div class="toolbar">
+        <div class="search"><input type="search" id="search" placeholder="輸入餐點名稱搜尋…" value="${esc(state.search)}" aria-label="搜尋餐點" /></div>
+        <span class="count" id="all-count"></span>
+      </div>
+      <div id="all-grid"></div>
+    </section>`;
+}
+
+function renderAllGrid() {
+  const list = searchMeals(MEALS, state.search);
+  const grid = $('#all-grid');
+  if (!grid) return;
+  $('#all-count').textContent = `共 ${list.length} 道餐點`;
+  grid.innerHTML = list.length
+    ? `<div class="grid">${list.map(mealCard).join('')}</div>`
+    : `<div class="empty"><div class="emoji">🔎</div><p>找不到名稱含「${esc(state.search)}」的餐點，換個關鍵字試試看吧！</p></div>`;
+}
+
+function viewFav() {
+  const list = state.favorites.map(mealById).filter(Boolean);
+  return `
+    <section class="card">
+      <h2>❤️ 我的收藏</h2>
+      ${list.length
+        ? `<div class="grid">${list.map(mealCard).join('')}</div>`
+        : `<div class="empty"><div class="emoji">🫙</div><p>還沒有收藏任何餐點。<br>到「隨機抽選」或「全部餐點」按下「收藏」就會出現在這裡。</p></div>`}
+    </section>`;
+}
+
+function viewHistory() {
+  const items = state.history.map(h => ({ h, m: mealById(h.mealId) })).filter(x => x.m);
+  return `
+    <section class="card">
+      <div class="toolbar">
+        <h2 style="margin:0">🕒 最近 10 次抽選</h2>
+        ${items.length ? `<button class="btn btn-danger" data-action="clear-history">清除歷史紀錄</button>` : ''}
+      </div>
+      ${items.length
+        ? `<ul class="history-list">${items.map(({ h, m }) => `
+            <li>
+              <span class="emoji">${m.emoji}</span>
+              <div class="info"><strong>${esc(m.name)}</strong>
+                <div class="time">${esc(m.category)}・約 NT$ ${m.price}・${fmtTime(h.time)}</div></div>
+              ${favButton(m.id)}
+            </li>`).join('')}</ul>`
+        : `<div class="empty"><div class="emoji">📭</div><p>目前沒有抽選紀錄。<br>去「隨機抽選」試試手氣吧！</p></div>`}
+    </section>`;
+}
+
+function render() {
+  renderNav();
+  const views = { home: viewHome, all: viewAll, fav: viewFav, history: viewHistory };
+  $('#view').innerHTML = views[state.tab]();
+  if (state.tab === 'home') renderResult(state.currentId ? 'reveal' : '');
+  if (state.tab === 'all') renderAllGrid();
+}
+
+/* ---------- 動作 ---------- */
+function toggleFav(id) {
+  if (!mealById(id)) return;
+  state.favorites = isFav(id) ? state.favorites.filter(x => x !== id) : [...state.favorites, id];
+  saveJSON(KEY_FAV, state.favorites);
+  render();                                    // 所有畫面同步更新
+  if (state.tab === 'all') { const s = $('#search'); if (s) { s.focus(); } }
+}
+
+function pick() {
+  if (state.spinning) return;
+  const candidates = filterMeals(MEALS, state.filters);
+  if (candidates.length === 0) {
+    state.currentId = null;
+    renderResult();
+    return;
+  }
+  const chosen = pickRandom(candidates, state.lastId);
+  state.spinning = true;
+  $('#pick-btn').disabled = true;
+  const box = $('#result');
+  box.className = 'result spinning';
+  box.innerHTML = `<div class="big-emoji">🎲</div><h3>選擇中…</h3>`;
+
+  // 約 0.8 秒的快速輪播動畫
+  let ticks = 0;
+  const timer = setInterval(() => {
+    const r = candidates[Math.floor(Math.random() * candidates.length)];
+    const el = box.querySelector('.big-emoji');
+    if (el) el.textContent = r.emoji;
+    ticks++;
+    if (ticks >= 8) {
+      clearInterval(timer);
+      state.spinning = false;
+      state.currentId = chosen.id;
+      state.lastId = chosen.id;
+      state.history = [{ mealId: chosen.id, time: Date.now() }, ...state.history].slice(0, 10);
+      saveJSON(KEY_HIS, state.history);
+      renderNav();
+      if (state.tab === 'home') {
+        const btn = $('#pick-btn'); if (btn) btn.disabled = false;
+        renderResult('reveal');
+      }
+    }
+  }, 100);
+}
+
+function clearFilters() {
+  state.filters = { budget: 'all', category: 'all', time: 'all' };
+  state.currentId = null;   // 條件已變更，舊結果不再代表目前條件
+  render();
+}
+
+/* ---------- 事件 ---------- */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const a = el.dataset.action;
+  if (a === 'tab') { state.tab = el.dataset.tab; render(); }
+  else if (a === 'pick') pick();
+  else if (a === 'clear-filters') clearFilters();
+  else if (a === 'toggle-fav') toggleFav(el.dataset.id);
+  else if (a === 'clear-history') {
+    state.history = [];
+    saveJSON(KEY_HIS, state.history);
+    render();
+  }
+});
+
+document.addEventListener('change', e => {
+  const key = e.target.dataset && e.target.dataset.filter;
+  if (!key) return;
+  state.filters[key] = key === 'budget' && e.target.value !== 'all' ? Number(e.target.value) : e.target.value;
+  state.currentId = null;   // 條件改變後，重新抽選才會顯示新結果
+  render();
+});
+
+document.addEventListener('input', e => {
+  if (e.target.id === 'search') {
+    state.search = e.target.value;
+    renderAllGrid();        // 只更新清單，輸入框不會失焦
+  }
+});
+
+render();
+</script>
+</body>
+</html>
